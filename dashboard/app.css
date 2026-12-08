@@ -147,6 +147,30 @@ tr:nth-child(-n+3) .rank { color: var(--green); border-color: var(--green-dim); 
 .peer b { color: var(--cyan); font-variant-numeric: tabular-nums; }
 .peer span { color: var(--muted); }
 
+/* ---------- charts ---------- */
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-top: 18px; }
+.chart { margin: 0; border: 1px solid var(--line-soft); border-radius: 12px; padding: 12px 14px 8px; background: rgba(7, 11, 22, 0.45); }
+.chart svg { width: 100%; height: auto; display: block; margin-top: 8px; }
+.chart figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.chart figcaption b { font-weight: 600; }
+.chart figcaption .sub { font-size: 12px; }
+.chart .c-watch { fill: var(--green); }
+.chart .c-early { fill: rgba(76, 201, 240, 0.5); }
+.chart .p-watch { fill: var(--green); }
+.chart .p-early { fill: rgba(76, 201, 240, 0.42); }
+.chart .axis { stroke: var(--line); stroke-width: 1; }
+.chart .grid { stroke: rgba(34, 48, 77, 0.7); stroke-width: 1; }
+.chart .tick { fill: var(--faint); font-size: 11px; font-family: inherit; }
+.legend { display: flex; gap: 14px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.legend .key::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+.legend .key.watch::before { background: var(--green); }
+.legend .key.early::before { background: rgba(76, 201, 240, 0.5); }
+
+/* ---------- focus ---------- */
+.chip:focus-visible, .button:focus-visible, .close:focus-visible, thead th button:focus-visible {
+  outline: 2px solid var(--green-dim); outline-offset: 2px;
+}
+
 /* ---------- detail dialog ---------- */
 dialog.detail {
   width: min(920px, calc(100vw - 40px)); max-height: min(86vh, 900px); overflow: auto;

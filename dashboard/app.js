@@ -37,6 +37,91 @@
   }
   function fmtMult(n) { return 'x' + Number(n).toFixed(2); }
 
+  // ---------- charts: inline SVG, computed from the rows, no library ----------
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  function svg(tag, attrs) {
+    var node = document.createElementNS(SVG_NS, tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+    return node;
+  }
+  function log10(n) { return Math.log(Math.max(n, 1)) / Math.LN10; }
+
+  function histogram() {
+    var values = DATA.rows.map(function (r) { return r.implied_value_usd; });
+    var lo = Math.min.apply(null, values), hi = Math.max.apply(null, values);
+    var bins = 18, counts = [];
+    for (var i = 0; i < bins; i++) counts.push({ watch: 0, early: 0 });
+    var span = log10(hi) - log10(lo) || 1;
+    DATA.rows.forEach(function (r) {
+      var at = Math.min(bins - 1, Math.max(0, Math.floor((log10(r.implied_value_usd) - log10(lo)) / span * bins)));
+      if (r.in_watchlist) counts[at].watch++; else counts[at].early++;
+    });
+    var peak = counts.reduce(function (m, c) { return Math.max(m, c.watch + c.early); }, 1);
+    var W = 640, H = 150, pad = 8, bw = (W - pad * 2) / bins;
+    var chart = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Histogram of implied value across ' + DATA.rows.length + ' protocols, log scale' });
+    counts.forEach(function (c, i) {
+      var x = pad + i * bw + 1, w = bw - 2;
+      var earlyH = (c.early / peak) * (H - 26);
+      var watchH = (c.watch / peak) * (H - 26);
+      if (watchH > 0) chart.appendChild(svg('rect', { x: x, y: H - 18 - watchH, width: w, height: watchH, rx: 2, class: 'c-watch' }));
+      if (earlyH > 0) chart.appendChild(svg('rect', { x: x, y: H - 18 - watchH - earlyH, width: w, height: earlyH, rx: 2, class: 'c-early' }));
+    });
+    chart.appendChild(svg('line', { x1: pad, y1: H - 17.5, x2: W - pad, y2: H - 17.5, class: 'axis' }));
+    [[pad, fmtUsd(lo), 'start'], [(W - pad) / 2, fmtUsd(Math.sqrt(lo * hi)), 'middle'], [W - pad, fmtUsd(hi), 'end']].forEach(function (t) {
+      var label = svg('text', { x: t[0], y: H - 4, class: 'tick', 'text-anchor': t[2] });
+      label.textContent = t[1];
+      chart.appendChild(label);
+    });
+    return chart;
+  }
+
+  function scatter() {
+    var W = 640, H = 260, left = 50, right = 12, top = 12, bottom = 26;
+    var xs = DATA.rows.map(function (r) { return log10(r.tvl_usd); });
+    var ys = DATA.rows.map(function (r) { return log10(r.implied_value_usd); });
+    var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+    var y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+    function px(v) { return left + (v - x0) / ((x1 - x0) || 1) * (W - left - right); }
+    function py(v) { return H - bottom - (v - y0) / ((y1 - y0) || 1) * (H - bottom - top); }
+    var chart = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Scatter of TVL against implied value, log scale, ' + DATA.rows.length + ' protocols' });
+    for (var dx = Math.ceil(x0); dx <= Math.floor(x1); dx++) {
+      chart.appendChild(svg('line', { x1: px(dx), y1: top, x2: px(dx), y2: H - bottom, class: 'grid' }));
+      var tx = svg('text', { x: px(dx), y: H - 10, class: 'tick', 'text-anchor': 'middle' });
+      tx.textContent = fmtUsd(Math.pow(10, dx));
+      chart.appendChild(tx);
+    }
+    for (var dy = Math.ceil(y0); dy <= Math.floor(y1); dy++) {
+      chart.appendChild(svg('line', { x1: left, y1: py(dy), x2: W - right, y2: py(dy), class: 'grid' }));
+      var ty = svg('text', { x: left - 6, y: py(dy) + 4, class: 'tick', 'text-anchor': 'end' });
+      ty.textContent = fmtUsd(Math.pow(10, dy));
+      chart.appendChild(ty);
+    }
+    DATA.rows.slice().sort(function (a, b) { return (a.in_watchlist ? 1 : 0) - (b.in_watchlist ? 1 : 0); }).forEach(function (r) {
+      chart.appendChild(svg('circle', {
+        cx: px(log10(r.tvl_usd)), cy: py(log10(r.implied_value_usd)),
+        r: r.in_watchlist ? 3.6 : 2.8, class: r.in_watchlist ? 'p-watch' : 'p-early'
+      }));
+    });
+    return chart;
+  }
+
+  function charts() {
+    return el('div', { class: 'charts' },
+      el('figure', { class: 'chart' },
+        el('figcaption', null, el('b', { text: 'Implied value distribution' }), el('span', { class: 'sub', text: 'log scale, ' + DATA.rows.length + ' protocols' })),
+        histogram(),
+        el('div', { class: 'legend' },
+          el('span', { class: 'key watch', text: 'watchlist' }),
+          el('span', { class: 'key early', text: 'early radar' })
+        )
+      ),
+      el('figure', { class: 'chart' },
+        el('figcaption', null, el('b', { text: 'TVL against implied value' }), el('span', { class: 'sub', text: 'each dot is a protocol, log-log' })),
+        scatter()
+      )
+    );
+  }
+
   // ---------- tiny DOM helper ----------
   function el(tag, attrs) {
     var node = document.createElement(tag);
@@ -184,13 +269,16 @@
       el('div', { class: 'field' }, el('label', { for: 'chain', text: 'Chain' }), chain),
       el('div', { class: 'field' }, el('span', { class: 'sub', text: 'Quick filters' }), chips),
       el('div', { class: 'field' }, el('span', { class: 'sub', text: 'Token status' }), el('div', { class: 'chips' }, pre, live)),
-      el('span', { class: 'count', text: state.tab === 'pre-token' ? rows().length + ' of ' + DATA.rows.length + ' rows shown' : DATA.live.length + ' live-token protocols' })
+      el('span', { class: 'count', 'aria-live': 'polite', text: state.tab === 'pre-token' ? rows().length + ' of ' + DATA.rows.length + ' rows shown' : DATA.live.length + ' live-token protocols' })
     );
   }
 
   // ---------- table ----------
   function sortHeader(key, label, numeric) {
-    return el('th', { scope: 'col', class: numeric ? 'num' : null },
+    return el('th', {
+      scope: 'col', class: numeric ? 'num' : null,
+      'aria-sort': state.sort === key ? (state.dir < 0 ? 'descending' : 'ascending') : 'none'
+    },
       el('button', { type: 'button', onclick: function () { if (state.sort === key) state.dir = -state.dir; else { state.sort = key; state.dir = numeric ? -1 : 1; } render(); } },
         label,
         state.sort === key ? el('span', { 'aria-hidden': 'true', text: state.dir < 0 ? ' \u25BC' : ' \u25B2' }) : null
@@ -292,7 +380,8 @@
       el('p', { class: 'sub', text: 'TVL, market cap and seven-day growth come from the snapshot. The peer multiple is what protocols in the same category already trade at, so a lending protocol is valued like lending protocols. Age is the time since the protocol was first listed \u2014 the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. Categories with fewer than ' + m.min_peers + ' trading peers fall back to the median over every trading protocol (' + fmtMult(DATA.peer_global.multiple) + ' across ' + DATA.peer_global.peers + ' protocols).' }),
       el('div', { class: 'peers' }, DATA.peer_categories.slice(0, 24).map(function (p) {
         return el('div', { class: 'peer' }, el('span', { text: p.category }), el('b', { text: fmtMult(p.multiple) + ' \u00B7 ' + p.peers + ' peers' }));
-      }))
+      })),
+      charts()
     );
   }
 
@@ -373,5 +462,9 @@
   render();
   window.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && dialog.open) dialog.close();
+    if (e.key === '/' && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) {
+      var search = document.getElementById('q');
+      if (search) { e.preventDefault(); search.focus(); }
+    }
   });
 })();
